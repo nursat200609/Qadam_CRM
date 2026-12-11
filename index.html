@@ -1,0 +1,31 @@
+<!doctype html><html lang="kk"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Qadam CRM</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f7;font:16px Arial;color:#162f41}header{background:#123349;color:white;padding:24px 6%;display:flex;align-items:center;justify-content:space-between}header b{font-size:25px}header span{color:#72ddc3}main{max-width:1240px;padding:24px;margin:auto}section,article,details,dialog{background:white;border:1px solid #d8e3e7;border-radius:12px;padding:20px}h1{font-size:30px}nav,.row{display:flex;flex-wrap:wrap;align-items:center;gap:12px}nav{justify-content:space-between}article{flex:1;min-width:180px;color:#476273}article strong{display:block;font-size:27px;color:#123349;margin-top:12px}button,input,select{border-radius:7px;border:1px solid #bed0d6;font:inherit;padding:10px;background:white;color:inherit}button,summary{cursor:pointer}button{font-weight:bold}button.primary{background:#006f60;color:white;border-color:#006f60}section,details{margin-top:22px;overflow:auto}table{border-collapse:collapse;width:100%;text-align:left;margin-top:20px}td,th{padding:12px;border-top:1px solid #e5ecee;white-space:nowrap}th,small{color:#546d7b}th{background:#f6f9fa;font-size:14px}small{display:block;margin-top:4px}.late{color:#ae3b27;font-weight:bold}dialog{width:400px}dialog::backdrop{background:#12334980}label input,label select{display:block;width:100%;margin:6px 0 16px}output{color:#aa3022}summary{font-weight:bold}td select{color:#006f60;background:#eef9f6}h2{margin-top:4px}#list{line-height:1.8}
+</style>
+<header><b>Qadam <span>CRM</span></b>Сату бөлімі</header><main>
+<nav><h1>Мәмілелер</h1><div class="row"><button onclick="clientBox.showModal()">+ Клиент</button><button class="primary" onclick="dealBox.showModal()">+ Мәміле</button></div></nav>
+<div class="row" id="stats"></div><section><div class="row"><input id="query" placeholder="Клиент, код, менеджер" oninput="draw()"><select id="filter" onchange="draw()"></select><label><input type="checkbox" id="late" onchange="draw()"> Мерзімі өткендер</label></div>
+<table><thead><tr><th>Клиент</th><th>Мәміле</th><th>Сома, ₸</th><th>Менеджер</th><th>Келесі байланыс</th><th>Кезең</th></tr></thead><tbody id="rows"></tbody></table></section>
+<details><summary>Клиенттер тізімі</summary><div id="list"></div></details><details><summary>Кезеңдер тарихы (UTC)</summary><div id="log"></div></details><p id="error" class="late"></p>
+<dialog id="clientBox"><form><h2>Клиент қосу</h2><input type="hidden" name="op" value="client"><label>Атауы<input name="name" required maxlength="80"></label><label>Бірегей код<input name="code" placeholder="K-200" required maxlength="80"></label><output></output><nav><button type="button" onclick="clientBox.close()">Жабу</button><button class="primary">Сақтау</button></nav></form></dialog>
+<dialog id="dealBox"><form><h2>Мәміле қосу</h2><input type="hidden" name="op" value="deal"><label>Клиент<select id="clients" name="client_id" required></select></label><label>Атауы<input name="title" required maxlength="80"></label><label>Сома, ₸<input type="number" name="amount" min="1" max="10000000000" required></label><label>Менеджер<input name="owner" required maxlength="80"></label><label>Келесі байланыс<input type="date" name="due" required></label><output></output><nav><button type="button" onclick="dealBox.close()">Жабу</button><button class="primary">Сақтау</button></nav></form></dialog>
+</main><script>
+let data;const el=id=>document.getElementById(id),esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),num=v=>v.toLocaleString('ru-RU');
+async function refresh(obj,form){
+let out=form?form.querySelector('output'):el('error');out.textContent='';
+try{let res=await fetch('/api',obj?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(obj)}:{}),r=await res.json();
+if(!res.ok)throw Error(r.error);data=r;
+if(form){form.reset();form.parentNode.close()}
+el('clients').innerHTML=r.client.map(c=>'<option value="'+c.id+'">'+esc(c.name)+' / '+esc(c.code)+'</option>').join('');
+if(!el('filter').length)el('filter').innerHTML='<option value="">Барлық кезең</option>'+r.stages.map(x=>'<option>'+x+'</option>').join('');
+draw()}catch(e){out.textContent=e.message;if(data)draw()}}
+function draw(){
+let {client,deal,event,stages,today}=data,active=d=>stages.indexOf(d.stage)<3,late=d=>active(d)&&d.due<today,sum=arr=>num(arr.reduce((s,d)=>s+d.amount,0))+' ₸';
+el('stats').innerHTML=[['Клиенттер',client.length],['Ашық мәмілелер',sum(deal.filter(active))],['Сәтті мәмілелер',sum(deal.filter(d=>d.stage===stages[3]))],['Мерзімі өткен',deal.filter(late).length]].map(([a,b])=>'<article>'+a+'<strong>'+b+'</strong></article>').join('');
+el('list').innerHTML=client.map(c=>esc(c.code+' • '+c.name)).join('<br>');
+el('log').innerHTML=event.map(e=>'<p>'+esc(e.created+' — '+deal.find(d=>d.id===e.deal_id).title+' — '+e.stage)+'</p>').join('');
+el('rows').innerHTML=deal.map(d=>{let c=client.find(c=>c.id===d.client_id);
+if(!(c.name+' '+c.code+' '+d.owner+' '+d.title).toLowerCase().includes(el('query').value.toLowerCase())||el('late').checked&&!late(d)||el('filter').value&&d.stage!==el('filter').value)return '';
+return '<tr><td><b>'+esc(c.name)+'</b><small>'+esc(c.code)+'</small></td><td>'+esc(d.title)+'</td><td>'+num(d.amount)+'</td><td>'+esc(d.owner)+'</td><td class="'+(late(d)?'late':'')+'">'+(active(d)?d.due.split('-').reverse().join('.'):'Жабылды')+'</td><td><select onchange="refresh({op:\'stage\',id:'+d.id+',stage:this.value})">'+stages.map(s=>'<option '+(s===d.stage?'selected':'')+'>'+s+'</option>').join('')+'</select></td></tr>'}).join('')||'<tr><td colspan="6">Мәміле табылмады</td></tr>'}
+document.querySelectorAll('form').forEach(f=>f.onsubmit=e=>{e.preventDefault();refresh(Object.fromEntries(new FormData(f)),f)});refresh()
+</script></html>
